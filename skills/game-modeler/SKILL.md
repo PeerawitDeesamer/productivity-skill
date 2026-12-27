@@ -15,6 +15,8 @@ Read in one second as: … · Focal point: … · Shape words (2): … · Style:
 
 Style unknown? Match the game's existing models.
 
+**Quality bar (user's rule):** detailed, smooth and one piece. Where parts meet, blend them into one surface; no visible intersections. One colour tone, clear depth, and one mood (fierce, gentle or calm) that every shape follows.
+
 ## Stages
 
 Make a sheet after each stage and look at that one image:
