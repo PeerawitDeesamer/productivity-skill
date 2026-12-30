@@ -26,6 +26,7 @@ Decide, brief, judge. The director's best tool is cutting.
 | Luau, bugs, saves | `game-coder` |
 | 3D models | `game-modeler` |
 | Movement, attacks | `game-animator` |
+| Effects, spells, impact | `game-vfx` |
 | Studio session, uploads, tests, release | `making-roblox-games` |
 
 Load only the role working now. A job inside one role goes straight there, without the director.

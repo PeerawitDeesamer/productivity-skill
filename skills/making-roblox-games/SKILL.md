@@ -21,7 +21,7 @@ Read a file when you reach that work, not all at the start.
 | Playtest, 2 players, gamepad, phone, saves | [references/testing.md](references/testing.md) |
 | Getting ready to publish | "Release" below |
 
-The craft itself lives in `game-designer`, `game-coder`, `game-modeler` and `game-animator`; `game-director` splits bigger jobs. Load only the one in use.
+The craft itself lives in `game-designer`, `game-coder`, `game-modeler`, `game-animator` and `game-vfx`; `game-director` splits bigger jobs. Load only the one in use.
 
 ## Every session
 
@@ -34,8 +34,9 @@ The craft itself lives in `game-designer`, `game-coder`, `game-modeler` and `gam
 
 ## Ask the user first
 
-- **Every upload** (image, mesh, animation, audio): list what and how many, pilot and batch together. Uploads are permanent in their account. Approval covers that list and fixes to it. "Make icons" is not yet approval to upload. Until then, use Parts or art already in the place.
+- **Every upload** (image, mesh, animation, audio): list what and how many, pilot and batch together. Uploads are permanent in their account. Approval covers that list and fixes to it. "Make icons" is not yet approval to upload. Until then, use grey Parts as stand-ins or art already in the place.
 - **Publishing.** Saving is fine; publishing makes it live. "Make it live" approves this system only, not another session's unfinished work.
+- Models are sculpted in Blender, never built from Roblox Parts or generators, VFX shapes included (user's rule). Parts are only for greybox.
 - Final art: show a preview before building the full set. If they are away, build the preview only. Greybox needs none.
 
 If the user is leaving soon, send all these questions in one message right away. If they are away, finish everything else and leave these as the first lines of the report.

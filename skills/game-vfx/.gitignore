@@ -1,0 +1,5 @@
+# rebuilt by the scripts in blender/; Blender files store local paths
+*.blend
+*.blend1
+*.glb
+__pycache__/
