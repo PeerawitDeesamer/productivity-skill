@@ -18,6 +18,10 @@ Kit.Tex = { -- ship with Roblox, no upload needed, all white so they take any ti
 	square = BUILTIN .. "SquareParticle.png",
 }
 
+-- Folder of imported Blender models (blender/showcase.py), one Model per .glb. Needed by fx.relic, fx.flame and fx.dome.
+-- MeshParts: DoubleSided off, SurfaceAppearance with the ramp as ColorMap; for glowing ones (arcs, flames) a white EmissiveMaskContent.
+Kit.Meshes = nil
+
 local function out(a) return 1 - (1 - a) ^ 3 end
 local function back(a) return 1 + 2.7 * (a - 1) ^ 3 + 1.7 * (a - 1) ^ 2 end
 local function curve(...)
@@ -144,6 +148,7 @@ function Kit.cast(theme, cframe, o)
 	local jobs, clock, shakeNow, dead = {}, 0, 0, false
 	function fx.run(t0, t1, fn, done) table.insert(jobs, { t0, math.max(t1, t0 + 1 / 60), fn, done }) end
 	function fx.at(t, fn) fx.run(t, t, nil, fn) end
+	function fx.ease(t0, seconds) return out(math.clamp((clock - t0) / seconds, 0, 1)) end -- 0..1, fast then slow
 	local bind = "Vfx" .. game:GetService("HttpService"):GenerateGUID(false)
 	local grade = Instance.new("ColorCorrectionEffect")
 	grade.Parent = camera
@@ -488,6 +493,148 @@ function Kit.cast(theme, cframe, o)
 				s.set(CFrame.new(centre + v * t - Vector3.yAxis * 2.2 * R * t * t) * CFrame.fromAxisAngle(axis, t * 9), a > .75 and (1 - a) * 4 or 1)
 			end, s.destroy)
 		end
+	end
+	-------------------------------------------------------------- showcase blocks (imported meshes, see Kit.Meshes)
+	local function clone(source, size)
+		local m = source:Clone()
+		m.Anchored, m.CanCollide, m.CanQuery, m.CanTouch, m.CastShadow, m.Size = true, false, false, false, false, source.Size * size
+		return m
+	end
+	local function pick(model, name) -- "Dial_03" -> the MeshPart, wherever the importer put it
+		return assert(model:FindFirstChild(name, true), "VfxKit: no mesh " .. name)
+	end
+	-- show one mesh of a flipbook, hide the rest; nil hides all
+	local function turn(book, i)
+		local n = i and i % #book + 1
+		if book.on == n then return end
+		if book.on then book[book.on].Transparency = 1 end
+		if n then book[n].Transparency = 0 end
+		book.on = n
+	end
+	-- a detailed model that flies together, stands, breaks at the hit, hangs broken, and is blown away at STOP
+	-- model: Model in Kit.Meshes with pieces "<Name>_00" (two digits; flipbooks use one) and lightning "<Name>_00_arc0..2"
+	-- p.suck = seconds before STOP in which everything is pulled into the middle: makes the blast feel far bigger
+	-- p.scale = studs per Blender unit; p.cframe = middle of the relic; p.push = spread, share of R; p.arcs = how many pieces carry lightning
+	function fx.relic(t0, model, p)
+		p = p or {}
+		local source, scale = assert(Kit.Meshes, "VfxKit: set Kit.Meshes")[model], p.scale or R / 4
+		local mid = p.cframe or CFrame.new(centre + Vector3.yAxis * R) * cframe.Rotation
+		local push, pivot, list = R * (p.push or .3), CFrame.new(source:GetPivot().Position), {}
+		for _, m in source:GetDescendants() do
+			if m:IsA("BasePart") and m.Name:match("_%d%d$") then table.insert(list, { from = m, big = m.Size.Magnitude }) end
+		end
+		table.sort(list, function(a, b) return a.big > b.big end)
+		local parts, frames = {}, {}
+		local function add(m) table.insert(parts, m) return #parts end
+		for i, x in list do
+			x.part = clone(x.from, scale)
+			x.part.Parent = folder
+			x.id = add(x.part)
+			local rest = pivot:ToObjectSpace(x.from.CFrame)
+			x.rest = CFrame.new(rest.Position * scale) * rest.Rotation
+			local d = x.rest.Position
+			x.dir = ((d.Magnitude > .1 and d.Unit or Vector3.yAxis) + rng:NextUnitVector() * .35).Unit
+			x.push, x.axis = push * rng:NextNumber(.25, 1) * (1.5 - .8 * x.big / list[1].big), rng:NextUnitVector()
+			x.spin, x.late, x.phase = rng:NextNumber(.1, .5), rng:NextNumber(0, .3), rng:NextInteger(0, 11)
+			if i <= (p.arcs or 61) * q and source:FindFirstChild(x.from.Name .. "_arc0", true) then -- the exporter puts lightning on the 24 biggest
+				x.book, x.ids = {}, {}
+				for k = 0, 2 do
+					local a = pick(source, x.from.Name .. "_arc" .. k)
+					local b = clone(a, scale)
+					local o = x.from.CFrame:ToObjectSpace(a.CFrame)
+					b.Transparency, b.Parent = 1, folder
+					x.book[k + 1], x.ids[k + 1] = b, { add(b), CFrame.new(o.Position * scale) * o.Rotation }
+				end
+			end
+		end
+		local gone = STOP + 1
+		local function step(t)
+			local u, e = t - HIT, t - STOP
+			local tick = math.floor(t * 12)
+			for _, x in list do
+				local cf
+				local pull = p.suck and e < 0 and math.clamp(1 + e / p.suck, 0, 1) ^ 2 or 0 -- sucked in before the blast
+				if u < 0 then -- flying in
+					local g = math.clamp((t - t0) / (HIT - t0) * 1.7 - x.late, 0, 1)
+					local r = 1 - g * g * (3 - 2 * g)
+					cf = (x.rest + x.dir * R * 2.2 * r * r) * CFrame.fromAxisAngle(x.axis, r * 3)
+				else -- broken: a jump, then a slow drift; at the end it leaves fast
+					local jump = out(math.min(1, u / .3))
+					cf = (x.rest + x.dir * x.push * (1.25 * jump + .3 * u)) * CFrame.fromAxisAngle(x.axis, x.spin * (1.1 * jump + .55 * u))
+					if pull > 0 then cf = CFrame.Angles(0, 0, 1.5 * pull) * (cf - cf.Position * .72 * pull) end
+					if e > 0 then cf = (cf + x.dir * R * (1.2 * e + 6 * e * e)) * CFrame.fromAxisAngle(x.axis, x.spin * e * 9) end
+				end
+				frames[x.id] = mid * cf
+				if x.book then
+					local beat = (tick + x.phase) % 7
+					turn(x.book, (u < 0 and beat < 2 or u >= 0 and beat < 5) and tick * 2 + x.phase or nil)
+					for _, a in x.ids do frames[a[1]] = frames[x.id] * a[2] end
+				end
+			end
+			workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+		end
+		step(t0)
+		fx.run(t0, gone, function(a) step(t0 + (gone - t0) * a) end, function() for _, m in parts do m:Destroy() end end)
+	end
+	-- solid flames: 8 meshes "<name>_1".."<name>_8" shown in turn. Rises with a small overshoot, leaves thin and climbing, never by fading
+	-- size = studs per Blender unit; p.follow = function returning a CFrame (a hand, a projectile)
+	function fx.flame(t0, t1, model, name, cf, size, p)
+		p = p or {}
+		local source, book, base = assert(Kit.Meshes, "VfxKit: set Kit.Meshes")[model], {}, {}
+		local foot = p.foot or 0 -- studs from cf to the bottom of the flame
+		for i = 1, 8 do
+			book[i] = clone(pick(source, name .. "_" .. i), size)
+			base[i] = book[i].Size
+			book[i].Transparency, book[i].CFrame, book[i].Parent = 1, CFrame.new(centre - Vector3.yAxis * 2000), folder
+		end
+		local phase, life = rng:NextInteger(0, 7), t1 - t0
+		fx.run(t0, t1, function(a)
+			local t = a * life
+			local rise, thin = back(math.min(1, t / .2)), 1 - math.clamp((t - life + .6) / .6, 0, 1) ^ 1.5
+			turn(book, math.floor(t * 12) + phase)
+			local m = book[book.on]
+			m.Size = base[book.on] * Vector3.new(thin, rise * (1.25 - .25 * thin), thin):Max(Vector3.one * .02)
+			local at = p.follow and p.follow() or cf
+			m.CFrame = at * CFrame.new(0, foot + m.Size.Y / 2 + (1 - thin) * base[1].Y * .5, 0)
+		end, function() for i = 1, 8 do book[i]:Destroy() end end)
+	end
+	-- one imported mesh moved by your own function: fn(a, seconds) returns CFrame, size (Vector3 or number, 1 = as modelled times `size`)
+	function fx.mesh(t0, t1, model, name, size, fn)
+		local m = clone(pick(assert(Kit.Meshes, "VfxKit: set Kit.Meshes")[model], name), size)
+		local base = m.Size
+		m.CFrame, m.Parent = CFrame.new(centre - Vector3.yAxis * 2000), folder
+		fx.run(t0, t1, function(a)
+			local cf, s = fn(a, a * (t1 - t0))
+			m.Size = (base * (s or 1)):Max(Vector3.one * .02)
+			m.CFrame = cf
+		end, function() m:Destroy() end)
+	end
+	-- solid ribbon spinning around an axis (mesh from showcase.swirl). spin = turns of the head, radians per second
+	function fx.swirl(t0, t1, model, name, at, size, spin)
+		local h = pick(assert(Kit.Meshes, "VfxKit: set Kit.Meshes")[model], name).Size.Y * size
+		fx.mesh(t0, t1, model, name, size, function(a, t)
+			local g, thin = out(math.min(1, t / .45)), 1 - math.clamp((a - .65) / .35, 0, 1) ^ 1.5
+			local wide = (.6 + .4 * g) * thin
+			return at * CFrame.Angles(0, spin * t, 0) * CFrame.new(0, h * g / 2, 0), Vector3.new(wide, g, wide)
+		end)
+	end
+	-- glowing cracks that tear outward over the ground (mesh from showcase.fissure)
+	function fx.cracks(t0, t1, model, size)
+		fx.mesh(t0, t1, model, "Cracks", size, function(a, t)
+			local g = out(math.min(1, t / .22)) * (1 - math.clamp((a - .8) / .2, 0, 1))
+			return plane, Vector3.new(g, 1, g)
+		end)
+	end
+	-- black shell around the fight: hides sky and far map without darkening the effect. Only for ultimates, only for players near it
+	function fx.dome(t0, t1, model, r)
+		if near() < .4 then return end
+		local source = pick(assert(Kit.Meshes, "VfxKit: set Kit.Meshes")[model], "Dome")
+		local d = clone(source, 1)
+		d.Size, d.CFrame, d.Color, d.Material, d.Transparency, d.Parent = Vector3.one * R * (r or 6) * 2, CFrame.new(centre), Color3.new(0, 0, 0), Enum.Material.SmoothPlastic, 1, folder
+		fx.run(t0, t1, function(a)
+			local t = a * (t1 - t0)
+			d.Transparency = 1 - math.min(1, t / .35, (t1 - t0 - t) / .5)
+		end, function() d:Destroy() end)
 	end
 	return fx
 end

@@ -1,5 +1,5 @@
 """Soft white particle pictures for game-vfx, tinted by the theme in game: Blender -b -P pictures.py -- out_dir
-glow, star, ring (512) and smoke (1024, 4x4 flipbook). Every picture fades to exactly 0 before its border."""
+glow, star, ring (512) and smoke (1024, 4x4 flipbook). flame (1024, 4x4) too. Every picture fades to exactly 0 before its border."""
 import bpy, os, sys, math
 import numpy as np
 OUT = os.path.abspath(sys.argv[sys.argv.index("--") + 1]); os.makedirs(OUT, exist_ok=True); rng = np.random.default_rng(7)
@@ -30,8 +30,19 @@ for i in range(16):
     t = i / 15; q = density(x, y, t); lit = q - density(x + .07, y + .10, t); a, b = divmod(i, 4)          # lit from the upper left
     L[a * S:(a + 1) * S, b * S:(b + 1) * S] = .80 - .34 * lit * 1.4 - .10 * q + .12 * (1 - q); A[a * S:(a + 1) * S, b * S:(b + 1) * S] = q * (.92 - .1 * t) * (1 - ss(.55, 1, t))
 pics["smoke"] = (L, A)
+# flame: tongues licked upward through the same volume; bright heart, torn soft edge
+L = np.zeros((1024, 1024)); A = np.zeros((1024, 1024))
+for i in range(16):
+    t = i / 15; up = (1 - y) / 2                                                    # 0 at the foot, 1 at the top (y runs down the picture)
+    q = np.zeros_like(x)
+    for j, (cx, w, h, z0) in enumerate(((0, .40, .92, 8), (-.24, .24, .66, 34), (.25, .22, .58, 61))):          # three tongues that melt together
+        warp = .17 * ss(0, .5, up) * sample(x * 10 + z0, up * 30 - t * 34 + z0, z0 + t * 9); v = sample(x * 26 + z0, up * 34 - t * 44, z0 + 7 + t * 12); k = np.clip(up / (h * (1 - .22 * t)), 0, 1)
+        prof = w * np.sin(np.pi * k ** .62) ** .9 * (1 - k) ** .25 + 1e-3; q = np.maximum(q, ss(0, .75, 1 - np.abs(x - cx * (1 - .5 * k) + warp) / prof + .26 * v * ss(.05, .5, k)) * ss(0, .10, k) * (1 - ss(.86, 1, k)))
+    q = q * ss(.03, .36, up) * (1 - ss(.82, .97, up)) * (1 - ss(.78, .97, np.abs(x)))
+    a, b = divmod(i, 4); L[a * S:(a + 1) * S, b * S:(b + 1) * S] = .45 + .55 * ss(.35, 1, q) * (1 - .55 * up); A[a * S:(a + 1) * S, b * S:(b + 1) * S] = q * ss(0, .12, t + .05) * (1 - ss(.55, 1, t))
+pics["flame"] = (L, A)
 for k_, (l, a) in pics.items(): save("vfx_soft_" + k_, l, a); print("CHECK", k_, "border alpha", round(float(max(a[0].max(), a[-1].max(), a[:, 0].max(), a[:, -1].max())), 4))
 bg = np.array([.09, .07, .13]); tint = np.array([1, .45, .68]); cells = []
-for k_ in ("glow", "star", "ring", "smoke"):
+for k_ in ("glow", "star", "ring", "smoke", "flame"):
     l, a = pics[k_]; l, a = (l[::2, ::2], a[::2, ::2]) if len(a) == 1024 else (l, a); cells.append(bg * (1 - a[..., None]) + tint * l[..., None] * a[..., None])
 sh = np.concatenate(cells, 1).astype(np.float32); save("pictures_sheet", sh, np.ones(sh.shape[:2])); print("SHEET done")

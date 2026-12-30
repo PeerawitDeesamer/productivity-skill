@@ -1,3 +1,5 @@
-# rebuilt by blender/sakura.py; Blender files store local paths
+# rebuilt by the scripts in blender/; Blender files store local paths
 *.blend
+*.blend1
+*.glb
 __pycache__/
